@@ -1,0 +1,86 @@
+---
+- name: Setup UEM Endpoints
+  hosts: endpoints
+  become: yes
+  vars:
+    project_root: "{{ playbook_dir }}/.."
+    agent_dir: /opt/uem-agent
+    uem_server_url: "{{ hostvars['uem-server'].ansible_host | default('localhost') }}:8000"
+
+  tasks:
+    - name: Install system dependencies
+      apt:
+        name:
+          - python3
+          - python3-pip
+        state: present
+        update_cache: yes
+
+    - name: Create agent directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - "{{ agent_dir }}"
+        - /var/lib/uem-agent
+        - /var/log
+
+    - name: Copy agent files
+      copy:
+        src: "{{ project_root }}/agent/{{ item }}"
+        dest: "{{ agent_dir }}/{{ item }}"
+        mode: '0755'
+      loop:
+        - uem_agent.py
+
+    - name: Install Python dependencies
+      pip:
+        name:
+          - requests
+        state: present
+
+    - name: Create systemd service file
+      template:
+        dest: /etc/systemd/system/uem-agent.service
+        content: |
+          [Unit]
+          Description=UEM Linux Endpoint Agent
+          After=network-online.target
+          Wants=network-online.target
+
+          [Service]
+          Type=simple
+          User=root
+          ExecStart=/usr/bin/python3 {{ agent_dir }}/uem_agent.py
+          Restart=always
+          RestartSec=10
+          Environment="UEM_SERVER_URL=http://{{ uem_server_url }}"
+          Environment="HEARTBEAT_INTERVAL=60"
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable and start UEM agent
+      systemd:
+        name: uem-agent
+        enabled: yes
+        state: restarted
+
+    - name: Wait for agent to start
+      wait_for:
+        path: /var/log/uem-agent.log
+        search_regex: "UEM Agent initialized"
+        timeout: 30
+
+    - name: Display agent logs
+      command: tail -n 20 /var/log/uem-agent.log
+      register: agent_logs
+
+    - name: Show agent logs
+      debug:
+        var: agent_logs.stdout_lines

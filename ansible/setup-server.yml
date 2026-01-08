@@ -1,0 +1,89 @@
+---
+- name: Setup UEM Server
+  hosts: uem_server
+  become: yes
+  vars:
+    project_root: "{{ playbook_dir }}/.."
+    server_dir: /opt/uem-server
+
+  tasks:
+    - name: Install system dependencies
+      apt:
+        name:
+          - python3
+          - python3-pip
+          - python3-venv
+        state: present
+        update_cache: yes
+
+    - name: Create server directory
+      file:
+        path: "{{ server_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy server files
+      synchronize:
+        src: "{{ project_root }}/server/"
+        dest: "{{ server_dir }}/"
+        delete: yes
+
+    - name: Copy requirements
+      copy:
+        src: "{{ project_root }}/requirements.txt"
+        dest: "{{ server_dir }}/requirements.txt"
+
+    - name: Create Python virtual environment
+      command: python3 -m venv "{{ server_dir }}/venv"
+      args:
+        creates: "{{ server_dir }}/venv"
+
+    - name: Install Python dependencies
+      pip:
+        requirements: "{{ server_dir }}/requirements.txt"
+        virtualenv: "{{ server_dir }}/venv"
+
+    - name: Create systemd service file
+      copy:
+        dest: /etc/systemd/system/uem-server.service
+        content: |
+          [Unit]
+          Description=UEM Server
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=root
+          WorkingDirectory={{ server_dir }}
+          ExecStart={{ server_dir }}/venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 8000
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable and start UEM server
+      systemd:
+        name: uem-server
+        enabled: yes
+        state: restarted
+
+    - name: Wait for server to be ready
+      wait_for:
+        port: 8000
+        delay: 2
+        timeout: 30
+
+    - name: Check server status
+      uri:
+        url: http://localhost:8000/status
+        method: GET
+      register: server_status
+
+    - name: Display server status
+      debug:
+        var: server_status.json

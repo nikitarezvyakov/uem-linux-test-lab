@@ -1,0 +1,35 @@
+---
+# Main playbook to setup complete UEM test lab
+- name: Setup UEM Test Lab
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Display setup information
+      debug:
+        msg: "Setting up UEM Test Lab on {{ inventory_hostname }}"
+
+# Setup UEM Server
+- import_playbook: setup-server.yml
+
+# Setup Endpoints
+- import_playbook: setup-endpoints.yml
+
+- name: Final Summary
+  hosts: localhost
+  gather_facts: no
+  tasks:
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "UEM Test Lab Setup Complete!"
+          - "=========================================="
+          - "Server: http://{{ hostvars['uem-server'].ansible_host }}:8000"
+          - "API Docs: http://{{ hostvars['uem-server'].ansible_host }}:8000/docs"
+          - ""
+          - "Endpoints enrolled:"
+          - "{% for host in groups['endpoints'] %}"
+          - "  - {{ host }}"
+          - "{% endfor %}"

@@ -1,0 +1,19 @@
+---
+# UEM Server role tasks
+- name: Install Python and dependencies
+  apt:
+    name:
+      - python3
+      - python3-pip
+      - python3-venv
+    state: present
+    update_cache: yes
+
+- name: Create server directory
+  file:
+    path: /opt/uem-server
+    state: directory
+    mode: '0755'
+
+- name: Setup UEM Server
+  include_tasks: "{{ playbook_dir }}/setup-server.yml"

@@ -1,0 +1,111 @@
+version: '3.8'
+
+services:
+  # UEM Server
+  uem-server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: uem-server
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./server:/app/server
+      - uem-data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - uem-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # Linux Endpoint 1
+  endpoint-1:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    container_name: endpoint-1
+    hostname: endpoint-1
+    depends_on:
+      - uem-server
+    volumes:
+      - ./agent:/app/agent
+      - endpoint1-data:/var/lib/uem-agent
+      - endpoint1-logs:/var/log
+    environment:
+      - UEM_SERVER_URL=http://uem-server:8000
+      - HEARTBEAT_INTERVAL=60
+    networks:
+      - uem-network
+    privileged: true
+    restart: unless-stopped
+
+  # Linux Endpoint 2
+  endpoint-2:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    container_name: endpoint-2
+    hostname: endpoint-2
+    depends_on:
+      - uem-server
+    volumes:
+      - ./agent:/app/agent
+      - endpoint2-data:/var/lib/uem-agent
+      - endpoint2-logs:/var/log
+    environment:
+      - UEM_SERVER_URL=http://uem-server:8000
+      - HEARTBEAT_INTERVAL=60
+    networks:
+      - uem-network
+    privileged: true
+    restart: unless-stopped
+
+  # Linux Endpoint 3
+  endpoint-3:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    container_name: endpoint-3
+    hostname: endpoint-3
+    depends_on:
+      - uem-server
+    volumes:
+      - ./agent:/app/agent
+      - endpoint3-data:/var/lib/uem-agent
+      - endpoint3-logs:/var/log
+    environment:
+      - UEM_SERVER_URL=http://uem-server:8000
+      - HEARTBEAT_INTERVAL=60
+    networks:
+      - uem-network
+    privileged: true
+    restart: unless-stopped
+
+networks:
+  uem-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  uem-data:
+    driver: local
+  endpoint1-data:
+    driver: local
+  endpoint1-logs:
+    driver: local
+  endpoint2-data:
+    driver: local
+  endpoint2-logs:
+    driver: local
+  endpoint3-data:
+    driver: local
+  endpoint3-logs:
+    driver: local
